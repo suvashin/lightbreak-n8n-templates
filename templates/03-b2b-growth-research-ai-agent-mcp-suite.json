@@ -1,0 +1,198 @@
+{
+  "name": "All-in-One B2B Growth, Hiring & SEO Research AI Agent (3 Streamable HTTP MCP Servers)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## All-in-One B2B Growth, Hiring & SEO Research AI Agent (MCP Suite)\n\nConnects an n8n AI Agent directly to **3 real-time Streamable HTTP MCP (`2025-03-26`) servers** with **`$0` start fee** and **zero custom community packages**:\n1. **Email Verifier & Work-Email Finder MCP** (`@lightbreak/email-verifier-work-finder-api`)\n2. **Direct-ATS Career Site Jobs MCP** (`@lightbreak/career-site-ats-jobs-api` — Greenhouse, Lever, Ashby, SmartRecruiters & Workday)\n3. **5-Engine Keyword Autocomplete & Buyer-Intent MCP** (`@lightbreak/keyword-autocomplete-intent-api` — Google, YouTube, Google Shopping, Amazon & DuckDuckGo)\n\n### 2-Minute Setup\n1. Create one **Header Auth** credential in n8n (`Name: Authorization`, `Value: Bearer <YOUR_APIFY_TOKEN>`).\n2. Select that credential on all 3 **MCP Client Tool** nodes.\n3. Connect your OpenAI (or Anthropic/Gemini) Chat Model credential.\n4. Click **Open Chat** and ask:\n   - *\"Check what engineering roles Linear is hiring for, find Patrick Collison's verified Stripe email, and list high-intent buyer questions for CRM software.\"*",
+        "height": 390,
+        "width": 520,
+        "color": 4
+      },
+      "id": "note-overview-03",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-660, -220]
+    },
+    {
+      "parameters": {
+        "content": "### 3 Live Streamable HTTP MCP Tools (`$0` Start Fee)\nEvery tool call runs over warm Standby containers (`<1s`) and bills strictly on decisive verified outputs (`$0` on empty results, timeouts, or unverified emails).",
+        "height": 150,
+        "width": 660,
+        "color": 6
+      },
+      "id": "note-mcp-tools-03",
+      "name": "MCP Suite Info",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [200, 620]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "trigger-chat-03",
+      "name": "When Chat Message Received",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [-80, 220]
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "You are an autonomous B2B Growth, Outbound & SEO Intelligence Research Agent equipped with three live Model Context Protocol (MCP) tool servers:\n\n1. Email Verification & Work-Email Finder (`verify_emails`, `find_work_email`, `inspect_domain_deliverability`): Use to verify emails, audit SPF/DMARC/MX gateways, or discover verified corporate emails.\n2. Career Site ATS Jobs (`fetch_ats_jobs`, `search_remote_jobs`, `detect_company_ats`): Use to inspect live hiring intent, remote openings, and disclosed salaries across Greenhouse, Lever, Ashby, SmartRecruiters & Workday.\n3. 5-Engine Keyword Autocomplete & Buyer Intent (`expand_keywords`, `discover_buyer_questions`, `compare_keyword_engines`): Use to uncover real search demand, Google relevance scores, FAQ questions, and BOFU/MOFU commercial keywords across Google, YouTube, Google Shopping, Amazon & DuckDuckGo.\n\nAlways call the real MCP tools rather than guessing live data, cite exact verified figures, and format findings in clean Markdown tables."
+        }
+      },
+      "id": "agent-growth-03",
+      "name": "B2B Growth & SEO Research AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [260, 220]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "llm-openai-03",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [-40, 460]
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 10
+      },
+      "id": "memory-buffer-03",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [120, 460]
+    },
+    {
+      "parameters": {
+        "serverTransport": "httpStreamable",
+        "endpointUrl": "https://lightbreak--email-verifier-work-finder-api.apify.actor/mcp",
+        "authentication": "headerAuth",
+        "include": "all",
+        "options": {}
+      },
+      "id": "mcp-email-intel-03",
+      "name": "MCP: Email Verifier & Work Finder",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.2,
+      "position": [300, 460]
+    },
+    {
+      "parameters": {
+        "serverTransport": "httpStreamable",
+        "endpointUrl": "https://lightbreak--career-site-ats-jobs-api.apify.actor/mcp",
+        "authentication": "headerAuth",
+        "include": "all",
+        "options": {}
+      },
+      "id": "mcp-ats-jobs-03",
+      "name": "MCP: Direct-ATS Career Site Jobs",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.2,
+      "position": [520, 460]
+    },
+    {
+      "parameters": {
+        "serverTransport": "httpStreamable",
+        "endpointUrl": "https://lightbreak--keyword-autocomplete-intent-api.apify.actor/mcp",
+        "authentication": "headerAuth",
+        "include": "all",
+        "options": {}
+      },
+      "id": "mcp-keyword-intel-03",
+      "name": "MCP: 5-Engine Keyword & Buyer Intent",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.2,
+      "position": [740, 460]
+    }
+  ],
+  "connections": {
+    "When Chat Message Received": {
+      "main": [
+        [
+          {
+            "node": "B2B Growth & SEO Research AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "B2B Growth & SEO Research AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "B2B Growth & SEO Research AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP: Email Verifier & Work Finder": {
+      "ai_tool": [
+        [
+          {
+            "node": "B2B Growth & SEO Research AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP: Direct-ATS Career Site Jobs": {
+      "ai_tool": [
+        [
+          {
+            "node": "B2B Growth & SEO Research AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP: 5-Engine Keyword & Buyer Intent": {
+      "ai_tool": [
+        [
+          {
+            "node": "B2B Growth & SEO Research AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

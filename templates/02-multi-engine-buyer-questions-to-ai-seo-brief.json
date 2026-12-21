@@ -1,0 +1,219 @@
+{
+  "name": "5-Engine Buyer Questions & High-Intent Keyword Research to AI SEO Content Brief",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 5-Engine Buyer Intent & Question Miner -> AI SEO Content Brief\n\nExpands any niche topic across **Google Search, YouTube, Google Shopping, Amazon & DuckDuckGo** in `<1s` (`$0` start fee), clusters high-`demandScore` BOFU/MOFU queries and People-Also-Ask questions, and generates a structured SEO & GEO content brief.\n\n### 2-Minute Setup\n1. Create a **Header Auth** credential in n8n:\n   - **Name:** `Authorization`\n   - **Value:** `Bearer <YOUR_APIFY_TOKEN>`\n2. Attach that credential to **Expand 5-Engine High-Intent Keywords** and **Compare Cross-Engine Demand Matrix**.\n3. Connect your OpenAI (or preferred LLM) credential to **OpenAI Chat Model**.\n4. Edit **Configure Niche Seeds** and click **Test Workflow**.",
+        "height": 310,
+        "width": 440,
+        "color": 4
+      },
+      "id": "note-overview-02",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-640, -160]
+    },
+    {
+      "parameters": {
+        "content": "### Stage 1: Real-Time 5-Engine Autocomplete & Consensus\nCalls `@lightbreak/keyword-autocomplete-intent-api` (`POST /keywords` with `onlyHighIntent: true` and `POST /compare`) with whole-word noise filtering so you never pay for irrelevant partial-prefix matches.",
+        "height": 180,
+        "width": 420,
+        "color": 6
+      },
+      "id": "note-stage1-02",
+      "name": "Stage 1 Info",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [60, -240]
+    },
+    {
+      "parameters": {
+        "content": "### Stage 2: Funnel Clustering & AI SEO Brief\nSeparates **BOFU (Transactional)**, **MOFU (Commercial Comparisons)**, and **FAQ (Buyer Questions)** sorted by Google Relevance + Cross-Engine `demandScore`, then feeds an AI Agent to write an actionable content brief.",
+        "height": 180,
+        "width": 420,
+        "color": 5
+      },
+      "id": "note-stage2-02",
+      "name": "Stage 2 Info",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [760, -240]
+    },
+    {
+      "parameters": {},
+      "id": "trigger-manual-02",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [-460, 260]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"seeds\": [\"crm software\", \"email verification api\"],\n  \"engines\": [\"all\"],\n  \"fanout\": \"commercial\",\n  \"country\": \"US\",\n  \"language\": \"en\",\n  \"minWordCount\": 3,\n  \"maxTotalKeywords\": 80\n}",
+        "options": {}
+      },
+      "id": "set-seeds-02",
+      "name": "Configure Niche Seeds",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-200, 260]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://lightbreak--keyword-autocomplete-intent-api.apify.actor/keywords",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ seeds: $json.seeds, engines: $json.engines, fanout: $json.fanout, country: $json.country, language: $json.language, onlyHighIntent: true, minWordCount: $json.minWordCount, maxTotalKeywords: $json.maxTotalKeywords }) }}",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "id": "http-expand-kw-02",
+      "name": "Expand 5-Engine High-Intent Keywords",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [80, 260]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://lightbreak--keyword-autocomplete-intent-api.apify.actor/compare",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ seeds: $('Configure Niche Seeds').first().json.seeds, engines: ['all'], country: $('Configure Niche Seeds').first().json.country, language: $('Configure Niche Seeds').first().json.language }) }}",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "id": "http-compare-02",
+      "name": "Compare Cross-Engine Demand Matrix",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [360, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const kwData = $('Expand 5-Engine High-Intent Keywords').first().json;\nconst compareData = $input.first().json;\nconst keywords = Array.isArray(kwData.keywords) ? kwData.keywords : [];\n\nconst bofu = keywords.filter(k => k.intent === 'transactional').slice(0, 15);\nconst mofu = keywords.filter(k => k.intent === 'commercial').slice(0, 20);\nconst questions = keywords.filter(k => k.isQuestion).slice(0, 15);\n\nconst promptLines = [\n  'Create a concise, high-converting SEO & AI-Search (GEO) content brief using ONLY the real multi-engine autocomplete signals below.',\n  '',\n  `Target Seeds: ${(kwData.seedSummaries || []).map(s => s.seed).join(', ')} (${kwData.country}/${kwData.language})`,\n  `Total High-Intent Keywords Analyzed: ${keywords.length}`,\n  '',\n  '### Top BOFU Transactional Keywords (Demand Score | Google Relevance | Engines):',\n  ...bofu.map(k => `- ${k.keyword} (score ${k.demandScore}, rel ${k.googleRelevance ?? 'n/a'}, engines: ${k.foundInEngines.join('/')})`),\n  '',\n  '### Top MOFU Commercial & Comparison Keywords:',\n  ...mofu.map(k => `- ${k.keyword} (score ${k.demandScore}, engines: ${k.foundInEngines.join('/')})`),\n  '',\n  '### Top Buyer Questions (FAQ / Schema.org):',\n  ...questions.map(k => `- ${k.keyword} (score ${k.demandScore})`),\n  '',\n  'Output: (1) Primary H1 & Title Tag (<=60 chars), (2) Recommended Comparison Tables, (3) H2/H3 Outline targeting BOFU & MOFU clusters, and (4) 6 FAQPage Schema Q&A headings.'\n];\n\nreturn [{\n  json: {\n    country: kwData.country,\n    language: kwData.language,\n    totalKeywords: keywords.length,\n    bofuCount: bofu.length,\n    mofuCount: mofu.length,\n    questionCount: questions.length,\n    crossEngineComparison: compareData.results || [],\n    bofuKeywords: bofu,\n    mofuKeywords: mofu,\n    buyerQuestions: questions,\n    chatInput: promptLines.join('\\n')\n  }\n}];"
+      },
+      "id": "code-cluster-02",
+      "name": "Cluster Funnel Intents & Build Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [640, 260]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chatInput }}",
+        "options": {
+          "systemMessage": "You are a Senior Technical SEO & GEO Content Strategist. Produce data-backed content briefs anchored strictly in the supplied autocomplete demand scores and buyer-intent clusters."
+        }
+      },
+      "id": "agent-seo-brief-02",
+      "name": "Generate AI SEO Content Brief",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [940, 260]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list"
+        },
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "id": "llm-openai-02",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [940, 500]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Configure Niche Seeds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configure Niche Seeds": {
+      "main": [
+        [
+          {
+            "node": "Expand 5-Engine High-Intent Keywords",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expand 5-Engine High-Intent Keywords": {
+      "main": [
+        [
+          {
+            "node": "Compare Cross-Engine Demand Matrix",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare Cross-Engine Demand Matrix": {
+      "main": [
+        [
+          {
+            "node": "Cluster Funnel Intents & Build Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cluster Funnel Intents & Build Prompt": {
+      "main": [
+        [
+          {
+            "node": "Generate AI SEO Content Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Generate AI SEO Content Brief",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

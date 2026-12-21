@@ -1,0 +1,257 @@
+{
+  "name": "ATS Hiring Signal to Verified Decision-Maker Work Email (Greenhouse, Ashby, Lever, Workday)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## B2B Hiring-Intent to Verified Work Email Pipeline\n\nAutomatically detects companies actively hiring in your target roles across **Greenhouse, Lever, Ashby, SmartRecruiters & Workday**, then discovers and verifies the decision-maker's deliverable corporate email (`$0` start fee).\n\n### 2-Minute Setup\n1. Create a **Header Auth** credential in n8n:\n   - **Name:** `Authorization`\n   - **Value:** `Bearer <YOUR_APIFY_TOKEN>` (free `$5/mo` credits on Apify)\n2. Attach that credential to both HTTP Request nodes (**Fetch Live ATS Jobs** and **Find Verified Work Email**).\n3. Edit **Configure Target Accounts** with your ICP company slugs/career URLs and decision-maker names.\n4. Click **Test Workflow** or enable the weekly schedule.",
+        "height": 310,
+        "width": 440,
+        "color": 4
+      },
+      "id": "note-overview-01",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-640, -140]
+    },
+    {
+      "parameters": {
+        "content": "### Stage 1: Real-Time ATS Hiring Signals\nCalls `@lightbreak/career-site-ats-jobs-api` in Standby Mode (`<400ms`, `$0` start fee) across Greenhouse, Lever, Ashby, SmartRecruiters & Workday.\n\nOnly accounts with matching open roles proceed to Stage 2.",
+        "height": 180,
+        "width": 360,
+        "color": 6
+      },
+      "id": "note-stage1-01",
+      "name": "Stage 1 Info",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [60, -240]
+    },
+    {
+      "parameters": {
+        "content": "### Stage 2: Zero-Port-25 Work Email Discovery\nCalls `@lightbreak/email-verifier-work-finder-api` (`v1.2.0` Standby Mode) to find & verify deliverable corporate emails.\n\n**Outcome-only billing:** You pay `$0` when an email is not found or a domain is catch-all. Connect the final node to HubSpot, Slack, or Google Sheets.",
+        "height": 200,
+        "width": 400,
+        "color": 5
+      },
+      "id": "note-stage2-01",
+      "name": "Stage 2 Info",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [780, -250]
+    },
+    {
+      "parameters": {},
+      "id": "trigger-manual-01",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [-460, 240]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "trigger-schedule-01",
+      "name": "Daily Hiring Monitor (08:00)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-460, 420]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"roleKeywords\": [\"engineer\", \"security\", \"ai\", \"infrastructure\"],\n  \"remoteOnly\": false,\n  \"postedWithinDays\": 14,\n  \"accounts\": [\n    {\n      \"atsTarget\": \"ashby:linear\",\n      \"domain\": \"linear.app\",\n      \"firstName\": \"Karri\",\n      \"lastName\": \"Saarinen\",\n      \"contactTitle\": \"CEO\"\n    },\n    {\n      \"atsTarget\": \"greenhouse:stripe\",\n      \"domain\": \"stripe.com\",\n      \"firstName\": \"Patrick\",\n      \"lastName\": \"Collison\",\n      \"contactTitle\": \"CEO\"\n    },\n    {\n      \"atsTarget\": \"greenhouse:cloudflare\",\n      \"domain\": \"cloudflare.com\",\n      \"firstName\": \"Matthew\",\n      \"lastName\": \"Prince\",\n      \"contactTitle\": \"CEO\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "set-targets-01",
+      "name": "Configure Target Accounts",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-180, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://lightbreak--career-site-ats-jobs-api.apify.actor/jobs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ targets: $json.accounts.map(a => a.atsTarget), keywords: $json.roleKeywords, remoteOnly: $json.remoteOnly, postedWithinDays: $json.postedWithinDays, includeDescription: false, maxJobsPerBoard: 25, maxTotalJobs: 100 }) }}",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "id": "http-ats-jobs-01",
+      "name": "Fetch Live ATS Jobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [100, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "const config = $('Configure Target Accounts').first().json;\nconst jobsResponse = $input.first().json;\nconst jobs = Array.isArray(jobsResponse.jobs) ? jobsResponse.jobs : [];\n\n// Group matching open jobs by normalized company slug/domain\nconst jobsBySlug = new Map();\nfor (const job of jobs) {\n  const key = String(job.companySlug || job.companyName || '').toLowerCase();\n  if (!jobsBySlug.has(key)) jobsBySlug.set(key, []);\n  jobsBySlug.get(key).push({\n    title: job.title,\n    department: job.department,\n    location: job.location,\n    workplaceType: job.workplaceType,\n    salarySummary: job.salarySummary,\n    applyUrl: job.applyUrl\n  });\n}\n\nconst qualifiedLeads = [];\nfor (const acct of config.accounts) {\n  const slug = String(acct.atsTarget).split(':').pop().toLowerCase();\n  const openRoles = jobsBySlug.get(slug) || [];\n  if (openRoles.length > 0) {\n    qualifiedLeads.push({\n      firstName: acct.firstName,\n      lastName: acct.lastName,\n      contactTitle: acct.contactTitle,\n      domain: acct.domain,\n      atsTarget: acct.atsTarget,\n      matchingOpenRolesCount: openRoles.length,\n      sampleRoles: openRoles.slice(0, 5)\n    });\n  }\n}\n\nreturn [{\n  json: {\n    hasSignals: qualifiedLeads.length > 0,\n    qualifiedCount: qualifiedLeads.length,\n    leadsPayload: qualifiedLeads.map(({ firstName, lastName, domain }) => ({ firstName, lastName, domain })),\n    qualifiedLeads\n  }\n}];"
+      },
+      "id": "code-match-signals-01",
+      "name": "Match Hiring Signals to Decision Makers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [360, 320]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-has-signals",
+              "leftValue": "={{ $json.hasSignals }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-has-signals-01",
+      "name": "Has Active Hiring Signals?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [600, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://lightbreak--email-verifier-work-finder-api.apify.actor/find-work-email",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ leads: $json.leadsPayload, enableSmtpProbe: true }) }}",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "id": "http-find-email-01",
+      "name": "Find Verified Work Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [860, 240]
+    },
+    {
+      "parameters": {
+        "jsCode": "const signalData = $('Match Hiring Signals to Decision Makers').first().json;\nconst emailResp = $input.first().json;\nconst results = Array.isArray(emailResp.results) ? emailResp.results : [emailResp.results].filter(Boolean);\n\nconst enriched = [];\nfor (let i = 0; i < results.length; i++) {\n  const r = results[i];\n  const ctx = signalData.qualifiedLeads[i] || {};\n  if (r && r.foundEmail && r.verified === true) {\n    enriched.push({\n      json: {\n        fullName: `${r.firstName} ${r.lastName}`.trim(),\n        contactTitle: ctx.contactTitle || null,\n        workEmail: r.foundEmail,\n        verificationStatus: r.status,\n        confidence: r.confidence,\n        mailGateway: r.mailGateway,\n        companyDomain: r.domain,\n        matchingOpenRolesCount: ctx.matchingOpenRolesCount || 0,\n        topRoleTitle: ctx.sampleRoles?.[0]?.title || null,\n        topRoleApplyUrl: ctx.sampleRoles?.[0]?.applyUrl || null,\n        sampleRoles: ctx.sampleRoles || []\n      }\n    });\n  }\n}\n\nreturn enriched.length > 0 ? enriched : [{ json: { message: 'No verified non-catch-all work emails found for current hiring batch', rawResultsCount: results.length } }];"
+      },
+      "id": "code-format-crm-01",
+      "name": "Format Outbound CRM Leads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, 240]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Configure Target Accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Hiring Monitor (08:00)": {
+      "main": [
+        [
+          {
+            "node": "Configure Target Accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configure Target Accounts": {
+      "main": [
+        [
+          {
+            "node": "Fetch Live ATS Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Live ATS Jobs": {
+      "main": [
+        [
+          {
+            "node": "Match Hiring Signals to Decision Makers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match Hiring Signals to Decision Makers": {
+      "main": [
+        [
+          {
+            "node": "Has Active Hiring Signals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Active Hiring Signals?": {
+      "main": [
+        [
+          {
+            "node": "Find Verified Work Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Find Verified Work Email": {
+      "main": [
+        [
+          {
+            "node": "Format Outbound CRM Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
