@@ -1,0 +1,287 @@
+{
+  "name": "Mobile App Bug & Churn Review Monitor to Verified Publisher Contact Email (iOS + Android)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Mobile App Pain-Point & Publisher Lead Enrichment Pipeline\n\nMonitors target mobile apps across **Apple App Store (iOS) & Google Play (Android)** for 1-star & 2-star bug/crash/churn spikes, extracts exact unrounded Google Play install counts & EU/DSA publisher contact emails, and verifies deliverability (`$0` start fee).\n\n### 2-Minute Setup\n1. Create a **Header Auth** credential in n8n:\n   - **Name:** `Authorization`\n   - **Value:** `Bearer <YOUR_APIFY_TOKEN>` (free `$5/mo` credits on Apify)\n2. Attach that credential to all three HTTP Request nodes.\n3. Edit **Configure Target Apps** with your competitor or prospect app IDs / package names.\n4. Click **Test Workflow** or enable the daily schedule.",
+        "height": 320,
+        "width": 460,
+        "color": 4
+      },
+      "id": "note-overview-04",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-660, -160]
+    },
+    {
+      "parameters": {
+        "content": "### Stage 1: App Metadata, Exact Installs & Negative Signal Mining\nCalls `@lightbreak/app-store-google-play-reviews-api` (`GET/POST /apps` & `/reviews`) with `onlyNegative: true` and `signals: [\"bug_or_crash\", \"churn_or_competitor\", \"pricing_or_paywall\"]` (`$0` charged for filtered-out positive reviews).",
+        "height": 190,
+        "width": 420,
+        "color": 6
+      },
+      "id": "note-stage1-04",
+      "name": "Stage 1 Info",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [60, -240]
+    },
+    {
+      "parameters": {
+        "content": "### Stage 2: Publisher Contact Email Deliverability Check\nVerifies extracted Google Play publisher emails and domain MX/SPF/DMARC security via `@lightbreak/email-verifier-work-finder-api` before routing qualified alerts to Slack, HubSpot, or Clay.",
+        "height": 190,
+        "width": 420,
+        "color": 5
+      },
+      "id": "note-stage2-04",
+      "name": "Stage 2 Info",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [860, -240]
+    },
+    {
+      "parameters": {},
+      "id": "trigger-manual-04",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [-460, 240]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "trigger-schedule-04",
+      "name": "Daily App Pain-Point Sweep (09:00)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-460, 420]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"targets\": [\n    \"ios:324684580\",\n    \"android:com.spotify.music\",\n    \"android:notion.id\"\n  ],\n  \"country\": \"US\",\n  \"signals\": [\n    \"bug_or_crash\",\n    \"churn_or_competitor\",\n    \"pricing_or_paywall\"\n  ],\n  \"minPainReviewsAlert\": 1\n}",
+        "options": {}
+      },
+      "id": "set-apps-04",
+      "name": "Configure Target Apps",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-180, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://lightbreak--app-store-google-play-reviews-api.apify.actor/apps",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ targets: $json.targets, country: $json.country, includeDescription: false }) }}",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "id": "http-app-intel-04",
+      "name": "Fetch App Intel & Publisher Contacts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [80, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://lightbreak--app-store-google-play-reviews-api.apify.actor/reviews",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ targets: $('Configure Target Apps').first().json.targets, country: $('Configure Target Apps').first().json.country, onlyNegative: true, signals: $('Configure Target Apps').first().json.signals, maxReviewsPerApp: 25, maxTotalReviews: 75 }) }}",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "id": "http-app-reviews-04",
+      "name": "Fetch Filtered Negative Bug & Churn Reviews",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [340, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Configure Target Apps').first().json;\nconst intelResp = $('Fetch App Intel & Publisher Contacts').first().json;\nconst revResp = $input.first().json;\n\nconst apps = Array.isArray(intelResp.apps) ? intelResp.apps : [];\nconst reviews = Array.isArray(revResp.reviews) ? revResp.reviews : [];\n\nconst emailsToVerify = [...new Set(apps.map(a => a.developerEmail).filter(Boolean))];\n\nreturn [{\n  json: {\n    shouldVerifyEmails: emailsToVerify.length > 0 && reviews.length >= (cfg.minPainReviewsAlert || 1),\n    emailsToVerify,\n    painReviewCount: reviews.length,\n    signalBreakdown: revResp.signalBreakdown || {},\n    apps,\n    topPainReviews: reviews.slice(0, 10)\n  }\n}];"
+      },
+      "id": "code-aggregate-pain-04",
+      "name": "Correlate Pain Signals & Publisher Emails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [600, 320]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-verify-pub-emails",
+              "leftValue": "={{ $json.shouldVerifyEmails }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-has-publisher-emails-04",
+      "name": "Has Publisher Emails & Pain Alerts?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [860, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://lightbreak--email-verifier-work-finder-api.apify.actor/verify",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ emails: $json.emailsToVerify, enableSmtpProbe: true, includeDomainSecurity: true }) }}",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "id": "http-verify-pub-email-04",
+      "name": "Verify Publisher Contact Emails",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1120, 240]
+    },
+    {
+      "parameters": {
+        "jsCode": "const agg = $('Correlate Pain Signals & Publisher Emails').first().json;\nconst verResp = $input.first().json;\nconst verList = Array.isArray(verResp.results) ? verResp.results : [verResp.results].filter(Boolean);\nconst verMap = new Map(verList.map(v => [String(v.inputEmail || '').toLowerCase(), v]));\n\nreturn agg.apps.map(app => {\n  const v = app.developerEmail ? verMap.get(String(app.developerEmail).toLowerCase()) : null;\n  const appReviews = agg.topPainReviews.filter(r => r.appId === app.appId);\n  return {\n    json: {\n      store: app.store,\n      appId: app.appId,\n      title: app.title,\n      rating: app.rating,\n      exactInstalls: app.exactInstalls,\n      developerName: app.developerName,\n      developerWebsite: app.developerWebsite,\n      developerEmail: app.developerEmail,\n      emailVerdict: v ? v.verdict : null,\n      emailQualityScore: v ? v.qualityScore : null,\n      mailGateway: v ? v.mailGateway : null,\n      developerPhone: app.developerPhone,\n      painReviewsMatched: appReviews.length,\n      samplePainReviews: appReviews.slice(0, 3)\n    }\n  };\n});"
+      },
+      "id": "code-format-app-leads-04",
+      "name": "Format Enriched App Publisher Dossiers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1380, 240]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Configure Target Apps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily App Pain-Point Sweep (09:00)": {
+      "main": [
+        [
+          {
+            "node": "Configure Target Apps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configure Target Apps": {
+      "main": [
+        [
+          {
+            "node": "Fetch App Intel & Publisher Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch App Intel & Publisher Contacts": {
+      "main": [
+        [
+          {
+            "node": "Fetch Filtered Negative Bug & Churn Reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Filtered Negative Bug & Churn Reviews": {
+      "main": [
+        [
+          {
+            "node": "Correlate Pain Signals & Publisher Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Correlate Pain Signals & Publisher Emails": {
+      "main": [
+        [
+          {
+            "node": "Has Publisher Emails & Pain Alerts?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Publisher Emails & Pain Alerts?": {
+      "main": [
+        [
+          {
+            "node": "Verify Publisher Contact Emails",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Verify Publisher Contact Emails": {
+      "main": [
+        [
+          {
+            "node": "Format Enriched App Publisher Dossiers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
